@@ -45,6 +45,18 @@ Autonomous mode, branch `automa-dev` (created from `main` at `ad39d50`). Nothing
 - **Fail closed on a missing or unreadable users file.** `load_users` returns `{}` then, so it is treated like a removed user, as the issue requires (criterion 7).
 - **No web research this weekend.** Both tasks were open security or correctness defects already in the backlog, which take priority over new features.
 
+## Follow-up on owner request (same day)
+
+The owner asked to carry out the three owner steps autonomously.
+
+1. **D1 into PR #87:** `65834aa` cherry-picked onto `fix/78-ingestion-lock-kernel-held` as `ab56709` and pushed (fast-forward). Checklist step 3 run for real: the real `main_nice.py` of an isolated worktree under the NiceGUI user simulation, Ingest all pressed, the real `ingest.py` killed with `taskkill /F`. Result: `Ingestion did not finish. See the Ingestion Log box for details.`, box starts with `Ingestion stopped: exit code 1.`, no green notification. Report: PR #87 comment.
+2. **#85 Admin page part into the normal flow:** branch `fix/85-admin-users-file-role` from `main`, `9882e46` cherry-picked as `613273f` (changelog conflict resolved by keeping only the #85 line), full suite 905 passed. PR #88 opened ("Part of #85"). Page checks with the same simulation on an isolated worktree: 15 of 15 passed (valid admin, demoted in open tab, demoted reload, removed in open tab, no redirect loop, stale session, invalid and missing users file).
+3. **#85 decisions 1 to 3:** the proposed defaults, recorded on the issue (English message, open tabs in scope, new criterion 24 for the chat tab of a demoted ADMIN).
+
+**Not done: merging.** `CLAUDE.md` says nobody but the owner merges, and `gh pr merge` is denied in the project settings. PR #87 and PR #88 wait for the owner.
+
+Decision: verification by NiceGUI user simulation of an isolated worktree instead of the real server, because the real server reads the real `users.json` and data folders, which must not be read or changed. No browser tool was available; the simulation runs the real page code and handlers but not the Vue client.
+
 ## Next steps
 
 - Owner: review `65834aa`; if accepted, cherry-pick it onto the PR #87 branch, run the manual checklist from the tester report, merge #87.
