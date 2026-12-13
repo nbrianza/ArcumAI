@@ -565,7 +565,7 @@ def _no_child_allowed(monkeypatch, admin) -> list:
 
     def recording_run(cmd, **kwargs):
         started.append(cmd)
-        return SimpleNamespace(stdout="a child ran", stderr="")
+        return SimpleNamespace(returncode=0, stdout="a child ran", stderr="")
 
     monkeypatch.setattr(admin.subprocess, "run", recording_run)
     return started
