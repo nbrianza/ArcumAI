@@ -264,14 +264,16 @@ def create_admin_page():
             access = _admin_access(username)
             if access == 'admin':
                 return True
-            doc_table_container.clear()
-            log_output.value = ''
-            log_output.classes(add='hidden')
+            # Notify or navigate before clearing: Delete and Re-ingest live inside the
+            # container, and clearing it first deletes the slot these calls go through
             if access == 'unknown':
                 _end_stale_session()
             else:
                 slog.warning(f"[{username}] Admin action refused: the role is no longer ADMIN")
                 ui.notify('Access denied. Admin role required.', type='negative')
+            doc_table_container.clear()
+            log_output.value = ''
+            log_output.classes(add='hidden')
             return False
 
         async def refresh_table():
