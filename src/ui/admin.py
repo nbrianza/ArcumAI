@@ -191,7 +191,12 @@ def _run_ingestion(target_path: str | None = None) -> str:
             slog.error(f"Admin ingestion failed to run: {type(e).__name__}")
             return (f"Ingestion could not be started or failed unexpectedly ({type(e).__name__}). "
                     f"Files not yet processed remain in data_nuovi/.")
-        return (result.stdout + "\n" + result.stderr).strip()
+        output = (result.stdout + "\n" + result.stderr).strip()
+        if result.returncode != 0:
+            # A crashed or killed child must not read as complete (owner decision on #78)
+            slog.warning(f"Admin ingestion exited with code {result.returncode}")
+            return f"Ingestion stopped: exit code {result.returncode}.\n\n{output}".strip()
+        return output
     finally:
         _ingestion_lock.release()
 
@@ -200,13 +205,13 @@ def _ingestion_notification(output: str) -> tuple[str, str]:
     """Text and NiceGUI type of the notification after _run_ingestion returned output.
 
     'Ingestion complete.' only after a run that finished (owner decision on #78).
-    The output is all that _run_ingestion returns, so the exit code of the child is
-    not visible here (#81).
+    A non-zero exit code of the child reaches this function as the
+    'Ingestion stopped:' prefix.
     """
     if output == _ALREADY_RUNNING or _CHILD_REFUSED_LINE in output:
         return _ALREADY_RUNNING, 'warning'
     if output.startswith(_NOT_FINISHED_PREFIXES) or _CHILD_CRASHED_LINE in output:
-        return 'Ingestion did not finish. See the ingestion log for details.', 'negative'
+        return 'Ingestion did not finish. See the Ingestion Log box for details.', 'negative'
     return 'Ingestion complete.', 'positive'
 
 

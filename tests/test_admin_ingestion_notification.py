@@ -51,7 +51,7 @@ def test_failed_start_does_not_notify_complete(run_with):
 
 def test_child_refused_in_the_gap_after_the_probe_does_not_notify_complete(run_with):
     def child(cmd, **kwargs):
-        return SimpleNamespace(stdout="Ingestion already running (Lock file present). Exiting.", stderr="")
+        return SimpleNamespace(returncode=0, stdout="Ingestion already running (Lock file present). Exiting.", stderr="")
 
     _assert_not_complete(admin._ingestion_notification(run_with(child)), "warning")
 
@@ -62,14 +62,36 @@ def test_refusal_by_the_probe_does_not_notify_complete():
 
 def test_crash_logged_by_the_child_does_not_notify_complete(run_with):
     def child(cmd, **kwargs):
-        return SimpleNamespace(stdout="CRASH MAIN: RuntimeError", stderr="")
+        return SimpleNamespace(returncode=0, stdout="CRASH MAIN: RuntimeError", stderr="")
 
     _assert_not_complete(admin._ingestion_notification(run_with(child)), "negative")
 
 
+@pytest.mark.parametrize("script", [
+    "import sys; sys.exit(1)\n",
+    "print('synthetic line'); import sys; sys.exit(2)\n",
+    "raise RuntimeError('synthetic import failure')\n",
+])
+def test_nonzero_exit_of_a_real_child_does_not_notify_complete(tmp_path, monkeypatch, script):
+    # D1 on PR #87: a crashed or killed child exits non-zero without a CRASH MAIN line
+    (tmp_path / "ingest.py").write_text(script, encoding="utf-8")
+    monkeypatch.setattr(admin, "BASE_DIR", tmp_path)
+    monkeypatch.setattr(admin, "_INGEST_LOCK_FILE", tmp_path / "ingestion.lock")
+    output = admin._run_ingestion()
+    assert output.startswith("Ingestion stopped: exit code")
+    _assert_not_complete(admin._ingestion_notification(output), "negative")
+
+
+def test_zero_exit_of_a_real_child_notifies_complete(tmp_path, monkeypatch):
+    (tmp_path / "ingest.py").write_text("print('synthetic run done')\n", encoding="utf-8")
+    monkeypatch.setattr(admin, "BASE_DIR", tmp_path)
+    monkeypatch.setattr(admin, "_INGEST_LOCK_FILE", tmp_path / "ingestion.lock")
+    assert admin._ingestion_notification(admin._run_ingestion()) == COMPLETE
+
+
 def test_finished_run_notifies_complete(run_with):
     def child(cmd, **kwargs):
-        return SimpleNamespace(stdout="synthetic run done", stderr="")
+        return SimpleNamespace(returncode=0, stdout="synthetic run done", stderr="")
 
     assert admin._ingestion_notification(run_with(child)) == COMPLETE
 

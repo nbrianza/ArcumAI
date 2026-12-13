@@ -20,7 +20,7 @@ def test_run_ingestion_returns_output(monkeypatch):
 
     def fake_run(cmd, **kwargs):
         calls.append(kwargs)
-        return SimpleNamespace(stdout="done", stderr="")
+        return SimpleNamespace(returncode=0, stdout="done", stderr="")
 
     monkeypatch.setattr(admin.subprocess, "run", fake_run)
     assert admin._run_ingestion() == "done"
