@@ -86,3 +86,13 @@ def test_page_does_not_trust_the_cached_role():
     assert "get('role'" not in PAGE_SOURCE
     assert 'get("role"' not in PAGE_SOURCE
     assert "_admin_access(username)" in PAGE_SOURCE
+
+
+def test_refusal_notifies_before_clearing_the_list():
+    # Delete and Re-ingest live inside the list container: clearing it first deletes
+    # the slot of the clicked button, and the notification or the redirect is lost
+    # (seen in a real browser)
+    guard = PAGE_SOURCE[PAGE_SOURCE.index("def still_admin"):PAGE_SOURCE.index("async def refresh_table")]
+    clear = guard.index("doc_table_container.clear()")
+    assert guard.index("_end_stale_session()") < clear
+    assert guard.index("ui.notify(") < clear
