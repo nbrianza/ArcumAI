@@ -31,6 +31,13 @@ TIMESTAMP_COPY = re.compile(r"_\d{9,}$")
 # Fixtures and helpers
 # ---------------------------------------------------------------------------
 
+@pytest.fixture(autouse=True)
+def _temporary_ingestion_lock(tmp_path, monkeypatch):
+    """_run_ingestion probes this path (#78): never the real lock of the project."""
+    from src.ui import admin
+    monkeypatch.setattr(admin, "_INGEST_LOCK_FILE", tmp_path / "ingestion.lock", raising=False)
+
+
 @pytest.fixture
 def dirs(tmp_path, monkeypatch):
     """Synthetic archive, inbox, error and duplicates folders wired into admin."""
@@ -76,7 +83,7 @@ def _fake_ingestion(dirs, indexed: list[str]):
         for f in sorted(p for p in dirs.inbox.rglob("*") if p.is_file()):
             indexed.append(Path(str(f.relative_to(dirs.inbox))).as_posix())
             sposta_file_con_struttura(f, dirs.inbox, dirs.archive)
-        return SimpleNamespace(stdout="synthetic ingestion done", stderr="")
+        return SimpleNamespace(returncode=0, stdout="synthetic ingestion done", stderr="")
 
     return fake_run
 
@@ -332,7 +339,7 @@ def test_c5_failed_ingestion_returns_file_to_owner_folder(dirs, monkeypatch):
     def failing_run(cmd, **kwargs):
         for f in [p for p in dirs.inbox.rglob("*") if p.is_file()]:
             sposta_file_con_struttura(f, dirs.inbox, dirs.error)
-        return SimpleNamespace(stdout="", stderr="synthetic read error")
+        return SimpleNamespace(returncode=0, stdout="", stderr="synthetic read error")
 
     monkeypatch.setattr(admin.subprocess, "run", failing_run)
 
