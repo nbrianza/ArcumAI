@@ -16,6 +16,7 @@ from pathlib import Path
 
 from nicegui import ui, app, run
 
+from src import auth
 from src.config import (
     BASE_DIR, INBOX_DIR, ARCHIVE_DIR, ERROR_DIR, DUPLICATES_DIR,
     COLLECTION_NAME, DB_PATH, INGEST_TIMEOUT_SEC,
@@ -199,6 +200,27 @@ def _as_text(data: str | bytes) -> str:
 # NiceGUI page
 # ---------------------------------------------------------------------------
 
+def _admin_access(username: str | None) -> str:
+    """'admin', 'denied' or 'unknown' for username, read from the users file.
+
+    Read at page load and before every action, so a removed or demoted ADMIN loses
+    the page and its actions without a new login (#85). 'unknown' covers a username
+    absent from the users file and a missing or unreadable file (load_users returns
+    {}), so every doubt denies access.
+    """
+    entry = auth.load_users().get(username) if username else None
+    if not isinstance(entry, dict):
+        return 'unknown'
+    return 'admin' if entry.get('role', '') == 'ADMIN' else 'denied'
+
+
+def _end_stale_session():
+    # The name is not logged: it is not in the users file (as check_login, #39)
+    slog.warning("Admin page: session of a user not in the users file ended")
+    app.storage.user.clear()
+    ui.navigate.to('/login')
+
+
 def create_admin_page():
     """Register the /admin route."""
 
@@ -208,13 +230,17 @@ def create_admin_page():
             ui.navigate.to('/login')
             return
 
-        if app.storage.user.get('role', '') != 'ADMIN':
+        username = app.storage.user.get('username', '')
+        access = _admin_access(username)
+        if access == 'unknown':
+            _end_stale_session()
+            return
+        if access != 'admin':
             ui.label('Access denied. Admin role required.').classes('text-red-600 text-xl p-8')
             with ui.row().classes('p-8'):
                 ui.button('Back to chat', on_click=lambda: ui.navigate.to('/')).props('color=primary')
             return
 
-        username = app.storage.user.get('username', '?')
         slog.info(f"[{username}] Admin page accessed")
 
         # --- Header ---
@@ -233,7 +259,24 @@ def create_admin_page():
         doc_table_container = ui.column().classes('w-full')
         log_output = ui.textarea('Ingestion Log').classes('w-full font-mono text-xs hidden')
 
+        def still_admin() -> bool:
+            # Every action re-reads the users file: the role cached at login is not trusted (#85)
+            access = _admin_access(username)
+            if access == 'admin':
+                return True
+            doc_table_container.clear()
+            log_output.value = ''
+            log_output.classes(add='hidden')
+            if access == 'unknown':
+                _end_stale_session()
+            else:
+                slog.warning(f"[{username}] Admin action refused: the role is no longer ADMIN")
+                ui.notify('Access denied. Admin role required.', type='negative')
+            return False
+
         async def refresh_table():
+            if not still_admin():
+                return
             doc_table_container.clear()
             docs = await run.io_bound(_list_documents)
 
@@ -277,6 +320,8 @@ def create_admin_page():
 
                 with ui.row().classes('gap-2 mt-2'):
                     async def delete_selected():
+                        if not still_admin():
+                            return
                         selected = table.selected
                         if not selected:
                             ui.notify('Select at least one document.', type='warning')
@@ -299,6 +344,8 @@ def create_admin_page():
                     )
 
                     async def reingest_selected():
+                        if not still_admin():
+                            return
                         selected = table.selected
                         if not selected:
                             ui.notify('Select at least one document.', type='warning')
@@ -403,6 +450,8 @@ def create_admin_page():
                 ui.button('Refresh', icon='refresh', on_click=refresh_table).props('color=primary outline')
 
                 async def ingest_all():
+                    if not still_admin():
+                        return
                     ui.notify('Running full ingestion on data_nuovi/ ...', type='info')
                     output = await run.io_bound(_run_ingestion)
                     log_output.value = output
